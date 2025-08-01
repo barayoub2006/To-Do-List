@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>قائمة المهام</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+            color: #343a40;
+        }
+        .container {
+            max-width: 600px;
+        }
+        .card {
+            background-color: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .task-item {
+            transition: background-color 0.3s ease;
+        }
+        .task-item:hover {
+            background-color: #e2e8f0;
+        }
+        .completed {
+            text-decoration: line-through;
+            color: #9ca3af;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+        }
+        .calendar-day {
+            text-align: center;
+            padding: 8px;
+            border-radius: 4px;
+            background-color: #e2e8f0;
+        }
+        .calendar-day.current-day {
+            background-color: #3b82f6;
+            color: white;
+            font-weight: bold;
+        }
+        .calendar-day.has-task {
+            background-color: #10b981;
+            color: white;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col lg:flex-row items-start justify-center min-h-screen p-4 gap-8">
+
+    <!-- Task List Section -->
+    <div class="container mx-auto p-4 lg:w-1/2">
+        <div class="card p-6">
+            <h1 class="text-3xl font-bold mb-6 text-center">قائمة المهام</h1>
+
+            <!-- نموذج إضافة مهمة جديدة -->
+            <form id="task-form" class="flex flex-col gap-2 mb-8">
+                <input type="text" id="task-input" class="flex-grow p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="أدخل مهمة جديدة..." required>
+                <div class="flex gap-2">
+                    <input type="date" id="due-date-input" class="flex-grow p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="flex gap-2">
+                    <input type="time" id="start-time-input" class="flex-grow p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input type="time" id="due-time-input" class="flex-grow p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <button type="submit" class="bg-blue-600 text-white p-2 rounded-md hover:bg-blue-700 transition duration-300">إضافة</button>
+            </form>
+
+            <!-- قائمة المهام -->
+            <ul id="task-list" class="space-y-4">
+                <!-- Tasks will be rendered here by JavaScript -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- Calendar Section -->
+    <div class="card p-6 lg:w-1/2 mt-8 lg:mt-4">
+        <div class="flex justify-between items-center mb-4">
+            <button id="prev-month-btn" class="text-gray-600 hover:text-blue-600">&lt;</button>
+            <h2 id="current-month-year" class="text-xl font-bold text-gray-800"></h2>
+            <button id="next-month-btn" class="text-gray-600 hover:text-blue-600">&gt;</button>
+        </div>
+        <div class="calendar-grid text-sm font-semibold text-gray-500 mb-2">
+            <div>الأحد</div>
+            <div>الاثنين</div>
+            <div>الثلاثاء</div>
+            <div>الأربعاء</div>
+            <div>الخميس</div>
+            <div>الجمعة</div>
+            <div>السبت</div>
+        </div>
+        <div id="calendar-days" class="calendar-grid text-gray-800">
+            <!-- Calendar days will be rendered here by JavaScript -->
+        </div>
+    </div>
+
+    <script>
+        const taskForm = document.getElementById('task-form');
+        const taskInput = document.getElementById('task-input');
+        const dueDateInput = document.getElementById('due-date-input');
+        const startTimeInput = document.getElementById('start-time-input');
+        const dueTimeInput = document.getElementById('due-time-input');
+        const taskList = document.getElementById('task-list');
+
+        const currentMonthYearElement = document.getElementById('current-month-year');
+        const calendarDaysElement = document.getElementById('calendar-days');
+        const prevMonthBtn = document.getElementById('prev-month-btn');
+        const nextMonthBtn = document.getElementById('next-month-btn');
+
+        let currentDate = new Date();
+        const monthNames = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+        let countdownInterval;
+
+        // Load tasks and render calendar on initial page load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTasks();
+            renderCalendar(currentDate);
+            startCountdown();
+        });
+
+        // Add a new task
+        taskForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const taskText = taskInput.value.trim();
+            if (taskText !== '') {
+                addTask(taskText, dueDateInput.value, startTimeInput.value, dueTimeInput.value);
+                taskInput.value = '';
+                dueDateInput.value = '';
+                startTimeInput.value = '';
+                dueTimeInput.value = '';
+                refreshTaskList();
+                renderCalendar(currentDate);
+            }
+        });
+
+        // Event listeners for calendar navigation
+        prevMonthBtn.addEventListener('click', () => {
+            currentDate.setMonth(currentDate.getMonth() - 1);
+            renderCalendar(currentDate);
+        });
+        nextMonthBtn.addEventListener('click', () => {
+            currentDate.setMonth(currentDate.getMonth() + 1);
+            renderCalendar(currentDate);
+        });
+
+        // Function to load tasks from local storage
+        function loadTasks() {
+            const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+            tasks.forEach(task => renderTask(task));
+        }
+
+        // Function to add a task to localStorage
+        function addTask(text, dueDate, startTime, dueTime) {
+            const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+            const newTask = {
+                id: Date.now(),
+                text: text,
+                dueDate: dueDate,
+                startTime: startTime,
+                dueTime: dueTime,
+                completed: false
+            };
+            tasks.push(newTask);
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+        }
+
+        // Function to render a single task on the UI
+        function renderTask(task) {
+            const li = document.createElement('li');
+            li.id = task.id;
+            li.classList.add('flex', 'flex-col', 'sm:flex-row', 'justify-between', 'items-start', 'sm:items-center', 'task-item', 'bg-gray-100', 'p-3', 'rounded-md', 'shadow-sm', 'cursor-pointer');
+            if (task.completed) {
+                li.classList.add('completed');
+            }
+
+            const taskDetails = document.createElement('div');
+            taskDetails.classList.add('flex-grow');
+            taskDetails.innerHTML = `
+                <span class="text-lg font-medium">${task.text}</span>
+                <p class="text-sm text-gray-500 mt-1">
+                    ${task.dueDate ? `في يوم: ${task.dueDate}` : ''}
+                    ${task.startTime && task.dueTime ? ` من: ${task.startTime} إلى: ${task.dueTime}` : ''}
+                </p>
+                <p id="countdown-${task.id}" class="text-xs text-red-500 mt-1"></p>
+            `;
+            li.appendChild(taskDetails);
+
+            const actions = document.createElement('div');
+            actions.classList.add('flex', 'gap-2', 'mt-2', 'sm:mt-0');
+            
+            const deleteButton = document.createElement('button');
+            deleteButton.classList.add('bg-red-500', 'text-white', 'p-1', 'rounded-md', 'text-xs', 'hover:bg-red-600', 'transition', 'duration-300');
+            deleteButton.textContent = 'حذف';
+            deleteButton.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (confirm('هل أنت متأكد من حذف هذه المهمة؟')) {
+                    deleteTask(task.id);
+                }
+            });
+            actions.appendChild(deleteButton);
+
+            li.appendChild(actions);
+
+            li.addEventListener('click', () => {
+                toggleTaskCompletion(task.id);
+            });
+
+            taskList.appendChild(li);
+        }
+
+        // Function to toggle task completion
+        function toggleTaskCompletion(id) {
+            const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+            const taskIndex = tasks.findIndex(t => t.id === id);
+            if (taskIndex !== -1) {
+                tasks[taskIndex].completed = !tasks[taskIndex].completed;
+                localStorage.setItem('tasks', JSON.stringify(tasks));
+                refreshTaskList();
+                renderCalendar(currentDate);
+            }
+        }
+
+        // Function to delete a task
+        function deleteTask(id) {
+            let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+            tasks = tasks.filter(task => task.id !== id);
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            refreshTaskList();
+            renderCalendar(currentDate);
+        }
+
+        // Function to refresh the UI list
+        function refreshTaskList() {
+            taskList.innerHTML = '';
+            loadTasks();
+        }
+
+        // Function to update countdown timers
+        function updateCountdown() {
+            const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+            tasks.forEach(task => {
+                const countdownElement = document.getElementById(`countdown-${task.id}`);
+                if (countdownElement && task.dueDate && task.dueTime) {
+                    const now = new Date();
+                    const deadline = new Date(`${task.dueDate}T${task.dueTime}`);
+                    const diff = deadline - now;
+
+                    if (diff <= 0) {
+                        countdownElement.textContent = 'انتهى الموعد!';
+                        countdownElement.classList.add('text-red-600');
+                        countdownElement.classList.remove('text-red-500');
+                    } else {
+                        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+                        countdownElement.textContent = `تبقى: ${days} يوم, ${hours} ساعة, ${minutes} دقيقة, ${seconds} ثانية`;
+                    }
+                }
+            });
+        }
+        
+        function startCountdown() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            countdownInterval = setInterval(updateCountdown, 1000);
+        }
+
+        // Calendar functions
+        function renderCalendar(date) {
+            calendarDaysElement.innerHTML = '';
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            currentMonthYearElement.textContent = `${monthNames[month]} ${year}`;
+
+            const firstDayOfMonth = new Date(year, month, 1).getDay(); // 0 = Sunday, 1 = Monday...
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            // Get tasks for the current month
+            const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+            const tasksInMonth = tasks.filter(task => {
+                if (!task.dueDate) return false;
+                const taskDate = new Date(task.dueDate);
+                return taskDate.getFullYear() === year && taskDate.getMonth() === month;
+            }).map(task => new Date(task.dueDate).getDate());
+
+            // Add empty divs for preceding days
+            for (let i = 0; i < firstDayOfMonth + (firstDayOfMonth === 0 ? 6 : -1); i++) {
+                 // For RTL, firstDayOfMonth starts at Saturday
+                const emptyDiv = document.createElement('div');
+                emptyDiv.classList.add('p-2');
+                calendarDaysElement.appendChild(emptyDiv);
+            }
+            
+            // Add days of the month
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dayDiv = document.createElement('div');
+                dayDiv.classList.add('calendar-day');
+                dayDiv.textContent = i;
+                
+                // Highlight current day
+                if (i === new Date().getDate() && year === new Date().getFullYear() && month === new Date().getMonth()) {
+                    dayDiv.classList.add('current-day');
+                }
+                
+                // Highlight days with tasks
+                if (tasksInMonth.includes(i)) {
+                    dayDiv.classList.add('has-task');
+                }
+                
+                calendarDaysElement.appendChild(dayDiv);
+            }
+        }
+    </script>
+</body>
+</html>
